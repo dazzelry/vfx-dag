@@ -1,0 +1,7 @@
+# Paths are relative to this script file.
+source "test.mp4"
+scale 1280 720
+hflip
+blur 5
+color 1.2 1.1
+output "out/final.mp4"

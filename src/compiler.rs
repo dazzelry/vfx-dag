@@ -1,11 +1,19 @@
 use crate::dsl::Operation;
 
-pub fn compile_filtergraph(operations: &[Operation]) -> String {
+pub fn compile_filtergraph(
+    operations: &[Operation],
+    dimensions: (u32, u32),
+) -> String {
+    let (width, height) = dimensions;
     let mut filters = Vec::new();
 
     for operation in operations {
         match operation {
             Operation::Scale { width, height } => {
+                filters.push(format!("scale={width}:{height}"));
+            }
+
+            Operation::ScaleSource => {
                 filters.push(format!("scale={width}:{height}"));
             }
 
