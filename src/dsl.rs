@@ -2,6 +2,7 @@
 #[derive(Debug, Clone)]
 pub enum Operation {
     Scale { width: u32, height: u32 },
+    ScaleSource,
     HorizontalFlip,
     Blur { radius: u32 },
     Color { contrast: f32, saturation: f32 },
@@ -59,7 +60,13 @@ pub fn parse_script(text: &str) -> Result<Script, String> {
             }
 
             "scale" => {
-                let width = parse_u32(parts.next(), line_no, "width")?;
+                let first = parts.next().ok_or_else(|| error("expected scale width height or scale source"))?;
+                if first == "source" {
+                    ensure_no_more(parts, line_no)?;
+                    operations.push(Operation::ScaleSource);
+                    continue;
+                }
+                let width = parse_u32(Some(first), line_no, "width")?;
                 let height = parse_u32(parts.next(), line_no, "height")?;
                 ensure_no_more(parts, line_no)?;
 
