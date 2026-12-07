@@ -1,17 +1,15 @@
 
 use crate::compiler::compile_filtergraph;
-use crate::dsl::parse_script;
+use crate::dsl::Script;
 use std::{
     path::Path,
     process::Command,
 };
 
 pub fn render_preview(
-    script_text: &str,
+    script: &Script,
     duration_seconds: u32,
 ) -> Result<(), String> {
-    let script = parse_script(script_text)?;
-
     if duration_seconds == 0 || duration_seconds > 15 {
         return Err("Preview duration must be between 1 and 15 seconds".into());
     }

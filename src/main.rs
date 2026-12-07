@@ -3,9 +3,10 @@ mod ffmpeg;
 mod dsl;
 mod compiler;
 use graph::{
-    BoxBlur, ClipSource, ColorCorrection, FrameBuffer, FrameCtx, GraphBuilder, Node,
+    FrameBuffer, FrameCtx, Node,
 };
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 /// A half-open timeline span [start_frame, end_frame) with a stable active-node set.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,35 +115,57 @@ fn eval_node(
 }
 
 fn main() {
-    let blur_radius = 100;
-    let (graph, _) = GraphBuilder::new()
-        .add_clip("background", 0, 99, Box::new(ClipSource { color: [30, 80, 160], width: 2, height: 2 }))
-        .add_clip("grayscale", 20, 59, Box::new(ColorCorrection { brightness: 0.0, contrast: 1.0, saturation: 0.0 }))
-        .add_clip("blur", 10, 49, Box::new(BoxBlur { radius: blur_radius }))
-        .depends_on("grayscale", "background")
-        .depends_on("blur", "grayscale")
-        .build();
-    println!("Scheduled timeline spans:");
-    for segment in schedule_segments(&graph, 100) {
-        println!("[{}, {}) active: {:?}", segment.start_frame, segment.end_frame, segment.active_nodes);
+    if let Err(err) = run_cli(std::env::args_os().skip(1)) {
+        eprintln!("Error: {err}\n\nRun `vfx-dag --help` for usage.");
+        std::process::exit(2);
+    }
+}
+
+fn run_cli(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(), String> {
+    let mut args = args.into_iter();
+    let first = args.next().ok_or_else(usage)?;
+    if first == "-h" || first == "--help" {
+        println!("{}", usage());
+        return Ok(());
+    }
+    let script_path = PathBuf::from(first);
+    let duration = match args.next() {
+        Some(value) => value
+            .to_str()
+            .ok_or("Preview duration must be a number")?
+            .parse::<u32>()
+            .map_err(|_| "Preview duration must be a whole number of seconds")?,
+        None => 5,
+    };
+    if args.next().is_some() {
+        return Err("Too many arguments".into());
+    }
+    if duration == 0 || duration > 15 {
+        return Err("Preview duration must be between 1 and 15 seconds".into());
     }
 
-    let segments = schedule_segments(&graph, 100);
-    let filtergraph = scheduled_filtergraph(&segments, 24.0, blur_radius);
+    let script_text = std::fs::read_to_string(&script_path)
+        .map_err(|e| format!("Cannot read script '{}': {e}", script_path.display()))?;
+    let mut script = dsl::parse_script(&script_text)?;
+    let base = script_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    script.source = resolve_script_path(base, &script.source);
+    script.output = resolve_script_path(base, &script.output);
 
-    println!("Generated FFmpeg Filtergraph:\n{filtergraph}\n");
+    ffmpeg::render_preview(&script, duration)?;
+    println!("Rendered {}", script.output);
+    Ok(())
+}
 
-    let script = "source \"test.mp4\"\n\
-scale 1280 720\n\
-hflip\n\
-blur 5\n\
-color 1.2 1.1\n\
-output \"out/final.mp4\"\n";
+fn resolve_script_path(base: &Path, path: &str) -> String {
+    let path = Path::new(path);
+    if path.is_absolute() { path.to_string_lossy().into_owned() }
+    else { base.join(path).to_string_lossy().into_owned() }
+}
 
-    match ffmpeg::render_preview(script, 5) {
-        Ok(()) => println!("Rendered {}", "out/final.mp4"),
-        Err(err) => eprintln!("{err}"),
-    }
+fn usage() -> String {
+    "Usage: vfx-dag <script-file> [preview-seconds]\n\
+     Preview length defaults to 5 seconds (allowed: 1-15).\n\
+     Example: cargo run -- edit.vfx 5".into()
 }
 
 #[cfg(test)]
