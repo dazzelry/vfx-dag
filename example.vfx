@@ -4,4 +4,6 @@ scale 1280 720
 hflip
 blur 5
 color 1.2 1.1
+# Opacity ramps from transparent at frame 0 to fully visible at frame 30.
+opacity 0 0.0 30 1.0
 output "out/final.mp4"
