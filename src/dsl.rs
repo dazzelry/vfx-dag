@@ -6,6 +6,8 @@ pub enum Operation {
     HorizontalFlip,
     Blur { radius: u32 },
     Color { contrast: f32, saturation: f32 },
+    /// Linear opacity keyframes specified as (frame, opacity) pairs.
+    Opacity { keyframes: Vec<(u32, f32)> },
 }
 
 #[derive(Debug, Clone)]
@@ -110,6 +112,26 @@ pub fn parse_script(text: &str) -> Result<Script, String> {
                     contrast,
                     saturation,
                 });
+            }
+
+            "opacity" => {
+                let values: Vec<&str> = parts.collect();
+                if values.len() < 4 || values.len() % 2 != 0 {
+                    return Err(error("expected opacity followed by at least two frame/value pairs, e.g. opacity 0 0.0 30 1.0"));
+                }
+                let mut keyframes = Vec::with_capacity(values.len() / 2);
+                for pair in values.chunks_exact(2) {
+                    let frame = parse_u32(Some(pair[0]), line_no, "opacity keyframe frame")?;
+                    let value = parse_f32(Some(pair[1]), line_no, "opacity keyframe value")?;
+                    if !(0.0..=1.0).contains(&value) {
+                        return Err(error("opacity values must be between 0 and 1"));
+                    }
+                    if keyframes.last().is_some_and(|(previous, _)| *previous >= frame) {
+                        return Err(error("opacity keyframe frames must be strictly increasing"));
+                    }
+                    keyframes.push((frame, value));
+                }
+                operations.push(Operation::Opacity { keyframes });
             }
 
             "output" => {

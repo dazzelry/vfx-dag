@@ -35,6 +35,21 @@ pub fn compile_filtergraph(
                     "eq=contrast={contrast}:saturation={saturation}"
                 ));
             }
+
+            Operation::Opacity { keyframes } => {
+                let mut expression = format!("{:.6}", keyframes[0].1);
+                for pair in keyframes.windows(2) {
+                    let (start_frame, start_value) = pair[0];
+                    let (end_frame, end_value) = pair[1];
+                    let slope = (end_value - start_value) / (end_frame - start_frame) as f32;
+                    expression = format!(
+                        "if(lt(n,{end_frame}),{start_value:.6}+({slope:.9})*(n-{start_frame}),{expression})"
+                    );
+                }
+                let (last_frame, last_value) = *keyframes.last().expect("validated opacity keyframes");
+                expression = format!("if(lt(n,{last_frame}),{expression},{last_value:.6})");
+                filters.push(format!("colorchannelmixer=aa='{expression}'"));
+            }
         }
     }
 
